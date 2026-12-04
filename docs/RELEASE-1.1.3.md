@@ -4,7 +4,7 @@ Download **OpenCodeLocal-Setup.exe** below; it updates an existing install and k
 
 The model server keeps running after OpenCode closes, so the next start is fast. Until now it also kept the model in GPU memory and RAM until you ran `opencode-local --stop`.
 
-It now unloads the model after 10 idle minutes, using llama.cpp's `--sleep-idle-seconds`. The next request loads it again. Measured with Qwen3.6-35B-A3B at 262K context on an RTX 4090:
+It now unloads the model after 10 idle minutes, using llama.cpp's `--sleep-idle-seconds`. The next request loads it again. Measured with Qwen3.6-35B-A3B at 262K context on a 24 GB GPU:
 
 | | GPU memory in use | Server RAM |
 |---|---|---|

@@ -11,6 +11,8 @@ often enough that a guessed name is a real way to 404 mid-install.
 
 | Model | Arch | Total / active params | Why it's here |
 |---|---|---|---|
+| **Qwen4-35B-A3B** | MoE | 35B / 3B (+20B n-gram embedding) | Default from 2026-12 where it fits. Split GGUF: part 2 is the n-gram table, which llama.cpp b12969+ reads from disk on demand, so RAM need is about part 1 + 4 GB. Measured with b12977 at 64K context, q8_0 K/V, `--fit`: 100 tok/s decode / 3,660 tok/s prefill on a 24 GB GPU; 70 / 3,050 on a simulated 12 GB card (26.3 GB private memory). Tool calls and OpenCode 2.4.4 edits work. |
+| **Inkling 2 Mini** | MoE | 26.4B / 3.4B | Thinking Machines (2026-11), Apache-2.0; for 24 GB-RAM PCs. Same setup: 90 / 3,290 tok/s on the 24 GB GPU, 65 / 2,830 on a simulated 12 GB card (21.7 GB private memory). Needs b12600+. Its card warns it may delete or overwrite files without asking. No Mac build here yet (rapid-mlx serves it from 1.1.0, untested). |
 | **Qwen3.6-35B-A3B** | MoE | 35B / 3B | The model this repo was originally built around, validated end-to-end, see [`RESULTS.md`](RESULTS.md). |
 | **Gemma 4 26B-A4B** | MoE | 26B / 4B | Experts split between VRAM and RAM like Qwen3.6, smaller RAM footprint. |
 | **Gemma 4 12B (Unified)** | Dense | 12B | Fits fully on an 8GB-class GPU at Q4_K_M. |
@@ -39,7 +41,7 @@ prints the full list for both, with exact file/repo names and sizes.
 `hwdetect.pick_engine()` picks between them automatically: `rapidmlx` on
 Apple Silicon Macs, `llamacpp` everywhere else. See [`MACOS.md`](MACOS.md)
 for the rapid-mlx side (unified memory, no VRAM/RAM split; validated
-end-to-end on a 16 GB Apple M4, with measured footprints and context ceilings).
+end-to-end on a 16 GB Apple Silicon Mac, with measured footprints and context ceilings).
 The rest of this doc covers the llama.cpp engine's two serving strategies:
 
 - **MoE models** (Qwen3.6-35B-A3B, Gemma 4 26B-A4B, Nemotron 3.5 Lightning,

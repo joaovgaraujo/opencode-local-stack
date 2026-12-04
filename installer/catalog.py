@@ -50,7 +50,7 @@ RAM_RESERVE_GB = 2.0                 # avoid paging model data under ordinary de
 # and the server returns HTTP 503 "would exceed gpu_memory_utilization cap".
 #
 # The runtime memory a model needs is NOT flat across architectures, and the gap
-# is large. Two runs on the same 16 GB M4, both with the tested KV
+# is large. Two runs on the same 16 GB Mac, both with the tested KV
 # compression and --pflash off:
 #   qwen3.5-9b-4bit: loads at ~5.2 GB, served its full 262,144-token context
 #                    window (memory was never the limit, only prefill speed).
@@ -77,6 +77,66 @@ CTX_PROFILES = {
 }
 
 MODELS = [
+    # ---- Added 2026-12-04. Sizes from the HF tree API; both measured on this
+    # stack with llama.cpp b12977 (a 24 GB GPU, and a simulated 12 GB card at 64K
+    # context, q8_0 K/V, --fit): see docs/MODELS.md.
+    {
+        "id": "qwen4-35b-a3b",
+        "display_name": "Qwen4-35B-A3B",
+        "arch": "moe",
+        "family": "qwen",
+        "total_params_b": 35,
+        "active_params_b": 3,
+        "reasoning": True,
+        # qwen4exp with n-gram embeddings: llama.cpp PR #33626, first in b12969.
+        "min_llamacpp_build": 12969,
+        "notes": "MoE (2026-12), Apache-2.0. Split in two files: the second is a 20B-parameter "
+                 "n-gram embedding table that llama.cpp reads from disk on demand, so it needs "
+                 "disk space but little RAM. 24 GB GPU: 100 tok/s; simulated 12 GB card: 70 tok/s. "
+                 "Qwen's card: DeepSWE 61.8, Terminal Bench 4.1 21.2 (Inkling 2 Mini 48.2 / 5.6).",
+        "quants": [
+            {"label": "Q3_K_XL (compact)", "file": "UD-Q3_K_XL/Qwen4-35B-A3B-UD-Q3_K_XL-00001-of-00002.gguf",
+             "repo": "unsloth/Qwen4-35B-A3B-GGUF", "size_gb": 30.88, "shards": 2,
+             "shard_gb": [19.36, 11.52], "resident_gb": 19.36},
+            {"label": "Q4_K_M (recommended)", "file": "UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+             "repo": "unsloth/Qwen4-35B-A3B-GGUF", "size_gb": 35.18, "shards": 2,
+             "shard_gb": [23.66, 11.52], "resident_gb": 23.66, "default": True},
+            {"label": "Q5_K_M (higher quality)", "file": "UD-Q5_K_M/Qwen4-35B-A3B-UD-Q5_K_M-00001-of-00002.gguf",
+             "repo": "unsloth/Qwen4-35B-A3B-GGUF", "size_gb": 42.38, "shards": 2,
+             "shard_gb": [27.02, 15.36], "resident_gb": 27.02},
+            {"label": "Q8_0 (max quality)", "file": "Q8_0/Qwen4-35B-A3B-Q8_0-00001-of-00002.gguf",
+             "repo": "unsloth/Qwen4-35B-A3B-GGUF", "size_gb": 59.99, "shards": 2,
+             "shard_gb": [38.23, 21.76], "resident_gb": 38.23},
+        ],
+        # mlx-community/Qwen4-35B-A3B-4bit exists (32.2 GB) but rapid-mlx 1.0.5 is
+        # not tested with it; Macs keep the older models for now.
+        "mlx": [],
+    },
+    {
+        "id": "inkling-2-mini",
+        "display_name": "Inkling 2 Mini",
+        "arch": "moe",
+        "total_params_b": 26,
+        "active_params_b": 3,
+        "reasoning": True,
+        # inkling2_loop architecture, first in b12600.
+        "min_llamacpp_build": 12600,
+        "notes": "Thinking Machines MoE (2026-11), 26.4B total, 3.4B active, middle layers run "
+                 "three times; Apache-2.0. Smaller than Qwen4 (fits 24 GB RAM). 24 GB GPU: 90 tok/s; "
+                 "simulated 12 GB card: 65 tok/s. Its card warns it may delete or overwrite files "
+                 "without asking.",
+        "quants": [
+            {"label": "Q3_K_XL (compact)", "file": "Inkling-2-Mini-UD-Q3_K_XL.gguf",
+             "repo": "unsloth/Inkling-2-Mini-GGUF", "size_gb": 13.63},
+            {"label": "Q4_K_M (recommended)", "file": "Inkling-2-Mini-UD-Q4_K_M.gguf",
+             "repo": "unsloth/Inkling-2-Mini-GGUF", "size_gb": 16.61, "default": True},
+            {"label": "Q8_K_XL (max quality)", "file": "Inkling-2-Mini-UD-Q8_K_XL.gguf",
+             "repo": "unsloth/Inkling-2-Mini-GGUF", "size_gb": 22.87},
+        ],
+        # lmstudio-community MLX builds exist; rapid-mlx serves Inkling only from 1.1.0,
+        # which is not tested here yet.
+        "mlx": [],
+    },
     {
         "id": "qwen3.6-35b-a3b",
         "display_name": "Qwen3.6-35B-A3B",
@@ -476,7 +536,9 @@ def estimate_requirements(model, quant, profile="primary"):
     ctx = ctx_sizes(model)[profile]
     if model["arch"] == "moe":
         vram = _nearest_up(MOE_VRAM_BASE_GB, ctx)
-        ram = quant["size_gb"] + MOE_RAM_OVERHEAD_GB
+        # resident_gb: the part of a split model that is held in RAM (Qwen4's
+        # n-gram table is read from disk on demand).
+        ram = quant.get("resident_gb", quant["size_gb"]) + MOE_RAM_OVERHEAD_GB
     else:
         vram = quant["size_gb"] + _nearest_up(DENSE_VRAM_OVERHEAD_GB, ctx)
         ram = DENSE_RAM_OVERHEAD_GB

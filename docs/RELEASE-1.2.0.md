@@ -27,10 +27,10 @@ Linux and macOS get the same one-step install as Windows, and Linux with an NVID
 
 | Machine | Setup | Result |
 |---|---|---|
-| Ubuntu 26.04, RTX 3500 Ada laptop (12 GB), 61 GB RAM | Qwen3.6-35B-A3B uncensored (HauhauCS) from its Hugging Face link, 64K context, prebuilt CUDA 12.8 | all tests and the OpenCode agentic test pass; 45 tok/s generation, 1,746 tok/s prefill |
+| Ubuntu 26.04, 12 GB laptop GPU, 61 GB RAM | Qwen3.6-35B-A3B uncensored (HauhauCS) from its Hugging Face link, 64K context, prebuilt CUDA 12.8 | all tests and the OpenCode agentic test pass; 45 tok/s generation, 1,746 tok/s prefill |
 | same machine | the same, llama.cpp compiled from source with CUDA 13.3 | all tests pass; 43-48 tok/s |
-| Mac mini M4, 16 GB, macOS 27 | Qwen3.5-9B 4-bit (MLX), rapid-mlx 1.0.5 | all tests and the OpenCode agentic test pass |
-| Windows 11, RTX 4090 | existing install updated to this version | `opencode-local` works unchanged |
+| 16 GB Apple Silicon Mac, macOS 27 | Qwen3.5-9B 4-bit (MLX), rapid-mlx 1.0.5 | all tests and the OpenCode agentic test pass |
+| Windows 11, 24 GB GPU | existing install updated to this version | `opencode-local` works unchanged |
 
 ## Fixes found by those tests
 

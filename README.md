@@ -11,10 +11,13 @@ free when you run the installer doesn't count: a browser or the file cache
 gives memory back when the model loads, so the same PC always gets the same
 recommendation.
 
-Qwen3.6-35B-A3B, the default on most PCs, is a mixture-of-experts model (35B
-parameters, 3B active per token). llama.cpp's `--fit` puts as many expert
-layers in VRAM as fit and keeps the rest in system RAM, so it runs on a 12 GB
-card with 32 GB of RAM, and more VRAM makes it faster.
+Qwen4-35B-A3B, the default on PCs with 32 GB of RAM or more, is a
+mixture-of-experts model (35B parameters, 3B active per token). llama.cpp's
+`--fit` puts as many expert layers in VRAM as fit and keeps the rest in system
+RAM, so it runs on a 12 GB card with 32 GB of RAM, and more VRAM makes it
+faster. Its download is two files (35 GB); the second is an n-gram table that
+llama.cpp reads from disk as needed, so it takes disk space but little RAM.
+With 24 GB of RAM the installer picks Inkling 2 Mini (16.6 GB) instead.
 
 ## Install (Windows)
 
@@ -37,7 +40,7 @@ questions, each with a default you accept with Enter:
    disabled").
 
 Then it downloads the newest llama.cpp build for your GPU driver, the model
-and OpenCode 2.3.2, runs the tests, and installs the `opencode-local` and
+and OpenCode 2.4.4, runs the tests, and installs the `opencode-local` and
 `opencode` commands. Re-running it is safe; it reuses what is already downloaded and
 offers to update an older llama.cpp.
 
@@ -117,8 +120,8 @@ self-contained tasks; thinking matters more on bugs that span several files.
 
 ## Speed on a 12 GB GPU
 
-Measured with llama.cpp b12359 on an RTX 4090 limited to the ~10 GB a 12 GB
-card has free, Ryzen 9 7950X3D, 64 GB RAM. Qwen3.6-35B-A3B Q4_K_M, 16K-token
+Measured with llama.cpp b12359 on a desktop GPU limited to the ~10 GB a 12 GB
+card has free, with 64 GB RAM. Qwen3.6-35B-A3B Q4_K_M, 16K-token
 prompt. Your tok/s will differ with RAM speed and CPU.
 
 | Setup | Prefill | Generation |
@@ -183,6 +186,8 @@ for how the estimate is computed. Re-measure on your own machine with
 
 | Model | Arch | Default quant | Est. VRAM | Est. RAM | Notes |
 |---|---|---:|---:|---:|---|
+| **Qwen4-35B-A3B** | MoE 35B/3B active | 35.2 GB (23.7 GB in RAM, 11.5 GB n-gram table read from disk) | 3.3–6.3 GB minimum; spare VRAM speeds it up | 27.7 GB (est.) | Measured 2026-12-04, llama.cpp b12977, 64K ctx: 100 tok/s on a 24 GB GPU, 70 tok/s on a simulated 12 GB card. Needs llama.cpp b12969+ (the installer updates it) |
+| **Inkling 2 Mini** | MoE 26B/3.4B active | 16.6 GB | 3.3–6.3 GB minimum; spare VRAM speeds it up | 20.6 GB (est.) | Measured the same way: 90 / 65 tok/s. Qwen's card scores it below Qwen4 on coding (DeepSWE 48.2 vs 61.8). Needs b12600+ |
 | **Qwen3.6-35B-A3B** | MoE 35B/3B active | 20.6 GB | 3.3–6.3 GB minimum (measured, 64K–256K ctx); spare VRAM speeds it up | 21–22 GB (measured RSS) | See [`docs/RESULTS.md`](docs/RESULTS.md) for measured tok/s |
 | **Gemma 4 26B-A4B** | MoE 26B/4B active | 15.8 GB | 3.8–4.5 GB (est.) | 19.8 GB (est.) | Experts in RAM like Qwen3.6, lighter RAM footprint |
 | **Gemma 4 12B (Unified)** | Dense | 6.6 GB | 8.1–9.1 GB (est.) | ~3 GB (est.) | Needs a 12 GB-class GPU; measured not to fit 8 GB even at 8k ctx (see [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md)) |
@@ -205,7 +210,7 @@ VRAM/RAM split (see [`docs/MACOS.md`](docs/MACOS.md)).
 On Apple Silicon the picker chooses by memory tier: qwen3.5-4b at 8 GB,
 qwen3.5-9b at 16 GB, gemma-4-12b at 24 GB, qwen3.6-35b-a3b at 32 GB and up (the
 tier table is in [`docs/MACOS.md`](docs/MACOS.md)). Fitting in memory is not the
-same as driving OpenCode. Measured on a 16 GB M4, qwen3.5-9b is the smallest
+same as driving OpenCode. Measured on a 16 GB Mac, qwen3.5-9b is the smallest
 Qwen that passes the agentic smoke test (2B and 4B print code instead of calling
 tools, even at 8-bit), while Gemma's edge models tool-call at 2B. See
 [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md#local-measurements-on-a-16-gb-apple-m4)

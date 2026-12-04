@@ -9,7 +9,7 @@ Throughput is `llama-bench` (pure generation/prompt throughput, no server or
 sampling overhead); the HellaSwag column is `llama-perplexity` on this machine.
 
 ## Environment
-- NVIDIA RTX 3500 Ada Laptop GPU (12 GB VRAM), 61 GB RAM, Linux.
+- A 12 GB NVIDIA laptop GPU, 61 GB RAM, Linux.
 - **Runtimes, both at tag `b10088`, stock upstream llama.cpp:**
   - CUDA: built locally from source, `sm_89`, CUDA 12.4.
   - Vulkan: the official prebuilt release the installer downloads.
@@ -62,7 +62,7 @@ is the d=16384 cell, which is representative. All other cells were stable.
   loose sanity check, not a leaderboard - the published-score table in
   [`BENCHMARKS.md`](BENCHMARKS.md) is the better quality reference.
 
-## 8 GB "simulated RTX 4060 Laptop" context fit
+## Simulated 8 GB GPU: context fit
 
 Largest `--ctx-size` whose peak total GPU use stayed under **7,168 MiB** (8 GiB
 minus ~1 GiB OS/desktop headroom), q8_0 KV, weights placement as above.

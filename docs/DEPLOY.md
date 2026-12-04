@@ -90,7 +90,7 @@ opencode-local --stop
 The exact arguments it passes to llama-server are in `.server-state.json`
 after a start. Point OpenCode at the server by hand:
 ```
-# OpenCode: https://github.com/anomalyco/opencode/releases (2.3.2)
+# OpenCode: https://github.com/anomalyco/opencode/releases (2.4.4)
 # then merge ./opencode.json into %USERPROFILE%\.config\opencode\opencode.json
 # (Linux: ~/.config/opencode/opencode.json); opencode-local does this for you
 opencode      # then /models -> pick the local one

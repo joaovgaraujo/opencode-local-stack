@@ -79,7 +79,7 @@ def install_node_macos():
     return find_node()
 
 
-NODE_VERSION = "26.13.1"  # current LTS (Lithium)
+NODE_VERSION = "26.14.0"  # current LTS (Lithium)
 
 _LINUX_NODE_ARCHES = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "arm64": "arm64"}
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -164,12 +164,12 @@ def try_install_node(log):
 # OpenCode 2.x ships only as release binaries on GitHub (npm's opencode-ai
 # stops at 1.19.x), so the installer downloads the binary into <repo>/opencode
 # and needs no Node.js for it. npm 1.19.6 remains the fallback. Tested with
-# 2.3.2: our provider config, the kill-by-name deny rules and existing 1.19
-# sessions all work; sessions created by 2.x are not visible to 1.19.
-OPENCODE_VERSION = "2.3.2"
+# 2.4.4 (2026-12-04, with Qwen4 on llama.cpp b12977): our provider config, the
+# kill-by-name deny rules, file edits and existing 1.19 sessions all work; sessions created by 2.x are not visible to 1.19.
+OPENCODE_VERSION = "2.4.4"
 OPENCODE_REPO = "anomalyco/opencode"
 OPENCODE_NPM_VERSION = "1.19.6"
-OPENAI_COMPAT_VERSION = "3.0.94"
+OPENAI_COMPAT_VERSION = "3.0.100"
 OPENCODE_DIR_NAME = "opencode"
 
 
@@ -198,6 +198,39 @@ def _binary_version(exe):
         return None
     m = __import__("re").search(r"(\d+\.\d+\.\d+)", out or "")
     return m.group(1) if m else None
+
+
+def _move_aside_running(target, log):
+    """Make room for a new OpenCode in target while the old one may be running.
+    Deleting the folder fails on Windows while opencode.exe runs, and the update
+    then fell back to npm 1.19. A running exe can still be renamed, so each file
+    is renamed to *.old-<time> (removed on a later update once nothing uses it)."""
+    import glob
+    import time
+    for stale in glob.glob(os.path.join(target, "*.old-*")):
+        try:
+            os.remove(stale)
+        except OSError:
+            pass
+    if not os.path.isdir(target):
+        return
+    stamp = str(int(time.time()))
+    for name in os.listdir(target):
+        p = os.path.join(target, name)
+        if ".old-" in name:
+            continue
+        if os.path.isdir(p):
+            shutil.rmtree(p, ignore_errors=True)
+            continue
+        try:
+            os.remove(p)
+        except OSError:
+            try:
+                os.replace(p, f"{p}.old-{stamp}")
+                log(f"  {name} is in use (an OpenCode window is open); the open window keeps "
+                    "the old version until it is closed")
+            except OSError:
+                pass
 
 
 def install_opencode_binary(log):
@@ -230,7 +263,7 @@ def install_opencode_binary(log):
             log("  checksum mismatch for the OpenCode download; not installing it")
             return None
         target = os.path.join(ROOT, OPENCODE_DIR_NAME)
-        shutil.rmtree(target, ignore_errors=True)
+        _move_aside_running(target, log)
         download.extract_archive(archive, target)
     except (OSError, RuntimeError, ValueError) as e:
         log(f"  could not download OpenCode {OPENCODE_VERSION}: {e}")
@@ -370,24 +403,30 @@ def opencode_config_dir():
     return os.path.join(home, ".config", "opencode")
 
 
-# Shell commands that kill processes BY NAME. A local model restarting its own
-# dev server ran `taskkill /F /IM python.exe` and `Get-Process python |
-# Stop-Process -Force`, which also killed every other Python program on the
-# PC. These are denied; stopping a process by its ID stays allowed. OpenCode
-# matches each part of a command (a pipeline is checked part by part), `*`
-# matches anything, case is ignored, and the last matching rule wins, so the
-# catch-all "*": "allow" must come first. Tested with OpenCode 1.19.6.
-KILL_RULES = {
-    "*taskkill*/IM*": "deny",
-    "*Stop-Process*-Name*": "deny",
-    "Stop-Process": "deny",
-    "Stop-Process -Force": "deny",
-    "Stop-Process -Force *": "deny",
-    "*| Stop-Process*": "deny",
-    "*|Stop-Process*": "deny",
-    "*pkill *": "deny",
-    "*killall *": "deny",
-}
+# Shell commands that kill, BY NAME, the programs OpenCode itself runs on. A local model restarting its
+# own dev server ran `taskkill /F /IM python.exe` and `Get-Process python | Stop-Process -Force`, which
+# also killed OpenCode and every other Python program on the PC. OpenCode checks each part of a
+# pipeline on its own, `*` matches anything, case is ignored, and the last matching rule wins, so the
+# catch-all "*": "allow" comes first. 2026-11-27: the rules used to deny every Stop-Process and every
+# kill by name, which also refused stopping one process by its ID through a pipe
+# (`Get-Process -Id 123 | Stop-Process`) and stopping other programs on remote machines over ssh.
+# Now only the protected names are denied; listing them with Get-Process is denied too, since the
+# pipe into Stop-Process cannot be seen from its own part. OpenCode 2.x reads these `bash` rules
+# as `shell` rules (checked with `opencode debug config`, 2.4.2).
+PROTECTED_NAMES = ("python", "py", "pythonw", "node", "bun", "opencode", "pwsh", "powershell",
+                   "cmd", "conhost", "windowsterminal", "wt", "explorer", "llama-server")
+KILL_RULES = {}
+for _n in PROTECTED_NAMES:
+    KILL_RULES[f"*taskkill*/IM*{_n}*"] = "deny"
+    KILL_RULES[f"*Stop-Process*-Name*{_n}*"] = "deny"
+    KILL_RULES[f"*Stop-Process*-ProcessName*{_n}*"] = "deny"
+    KILL_RULES[f"Get-Process {_n}*"] = "deny"
+    KILL_RULES[f"Get-Process -Name {_n}*"] = "deny"
+    KILL_RULES[f"*pkill *{_n}*"] = "deny"
+    KILL_RULES[f"*killall *{_n}*"] = "deny"
+# Rules written by older versions of this installer; dropped when the config is rewritten.
+OLD_KILL_RULES = ("*taskkill*/IM*", "*Stop-Process*-Name*", "Stop-Process", "Stop-Process -Force",
+                  "Stop-Process -Force *", "*| Stop-Process*", "*|Stop-Process*", "*pkill *", "*killall *")
 
 
 def with_kill_rules(permission):
@@ -400,7 +439,7 @@ def with_kill_rules(permission):
     elif not isinstance(bash, dict):
         bash = {}
     out = {"*": bash.get("*", "allow")}
-    out.update({k: v for k, v in bash.items() if k != "*"})
+    out.update({k: v for k, v in bash.items() if k != "*" and k not in OLD_KILL_RULES})
     for pattern, effect in KILL_RULES.items():
         out.setdefault(pattern, effect)
     permission["bash"] = out

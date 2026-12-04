@@ -180,12 +180,14 @@ def get_served_alias(port):
 
 
 def write_opencode_json(path, model, port, ctx, provider_key="llamacpp",
-                         provider_label="llama-server (local)", served_model_id=None):
+                         provider_label="llama-server (local)", served_model_id=None,
+                         base_url=None):
     """Write a provider config using the exact model identifier the server accepts.
 
     llama.cpp normally serves the catalog ID, while Rapid-MLX returns its full
     Hugging Face repository ID. ``served_model_id`` keeps the generated
-    OpenCode configuration aligned with either backend.
+    OpenCode configuration aligned with either backend. ``base_url`` points it at
+    a remote OpenAI-compatible server instead of the local port.
     """
     model_id = served_model_id or model["id"]
     cfg = {
@@ -195,10 +197,10 @@ def write_opencode_json(path, model, port, ctx, provider_key="llamacpp",
             provider_key: {
                 "npm": "@ai-sdk/openai-compatible",
                 "name": provider_label,
-                "options": {"baseURL": f"http://127.0.0.1:{port}/v1"},
+                "options": {"baseURL": base_url or f"http://127.0.0.1:{port}/v1"},
                 "models": {
                     model_id: {
-                        "name": f"{model['display_name']} (local)",
+                        "name": f"{model['display_name']} ({'remote' if base_url else 'local'})",
                         "tools": True,
                         "reasoning": bool(model.get("reasoning")),
                         "limit": {"context": ctx, "output": min(ctx // 2, 32768)},

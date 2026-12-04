@@ -57,7 +57,7 @@ memory to run.
 independent aggregators. They're harness- and quant-dependent; the local 4-bit
 quants score a few points below these full-precision numbers.</sub>
 
-## Local measurements on a 16 GB Apple M4
+## Local measurements on a 16 GB Apple Silicon Mac
 
 Measured on one machine with rapid-mlx 0.10.15, 4bit MLX unless noted,
 `--pflash off`. tok/s does not transfer between machines. The

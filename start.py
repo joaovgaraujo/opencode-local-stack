@@ -98,6 +98,12 @@ def after(path):
 
 
 def print_closing():
+    s = settings.load(ROOT) or {}
+    if settings.is_remote(s):
+        print(f"OpenCode closed. The model runs on the remote server ({s.get('base_url')}).\n"
+              "  continue the last session:  opencode-local -c\n"
+              "  continue a given session:   opencode-local -s <session id>")
+        return
     print("OpenCode closed. The model server is still running (fast next start).\n"
           "  continue the last session:  opencode-local -c\n"
           "  continue a given session:   opencode-local -s <session id>\n"
@@ -110,6 +116,24 @@ def healthy(port, path="/health"):
             return r.status == 200
     except OSError:
         return False
+
+
+def remote_ready(s):
+    """Engine "remote": stop a local server this stack started, then check that
+    the remote server answers. Nothing is started here."""
+    if read_state():
+        stop()
+        print("Stopped the local model server; this setup uses a remote one.")
+    url = s["base_url"].rstrip("/") + "/models"
+    try:
+        with urllib.request.urlopen(url, timeout=10) as r:
+            if r.status == 200:
+                return True
+    except OSError as exc:
+        print(f"The remote model server at {s['base_url']} does not answer ({exc}).")
+        return False
+    print(f"The remote model server at {s['base_url']} answered with an error.")
+    return False
 
 
 def health_path(s):
@@ -143,6 +167,8 @@ def tail(path, n=15):
 
 def ensure_server(s):
     """Start llama-server with settings s unless the same one is already up."""
+    if settings.is_remote(s):
+        return remote_ready(s)
     if not settings.is_mlx(s) and s.get("backend") != "cpu":
         exe = server.find_server_binary(settings.resolve_path(ROOT, s["bin_dir"]))
         if exe:
@@ -308,7 +334,23 @@ def write_opencode_config(s):
     model = {"id": s["model_id"], "display_name": s["display_name"],
              "reasoning": s.get("reasoning", True)}
     path = os.path.join(ROOT, "opencode.json")
-    if settings.is_mlx(s):
+    if settings.is_remote(s):
+        server.write_opencode_json(path, model, s["port"], s["ctx"], provider_key="remote",
+                                   provider_label=f"remote ({s['base_url']})", base_url=s["base_url"])
+        # Also list the other served names (e.g. thinking levels), so a session that remembers
+        # one of them still finds it after the default changes.
+        extra = s.get("extra_model_ids") or []
+        if extra:
+            with open(path, encoding="utf-8") as f:
+                cfg = json.load(f)
+            models = cfg["provider"]["remote"]["models"]
+            first = next(iter(models.values()))
+            for mid in extra:
+                models.setdefault(mid, dict(first, name=f"{mid} (remote)"))
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(cfg, f, indent=2)
+                f.write("\n")
+    elif settings.is_mlx(s):
         server.write_opencode_json(path, model, s["port"], s["ctx"], provider_key="rapidmlx",
                                    provider_label="rapid-mlx (local)")
     else:
@@ -346,6 +388,10 @@ def main():
         print("Saved as default.")
     if opts.status:
         state = read_state()
+        if settings.is_remote(s):
+            up = remote_ready(s)
+            print(("Remote server answers: " if up else "Remote server not answering: ") + settings.describe(s))
+            return handled
         up = healthy(s["port"], health_path(s))
         print(("Running: " if up else "Not running. Default: ") + settings.describe(s))
         if up and state and state.get("args") != settings.server_args(s, ROOT):

@@ -370,7 +370,37 @@ def ensure_llamacpp(bin_dir, backend, log, progress, cuda_driver=None, update=Fa
     return resolved
 
 
+def shard_files(file, shards):
+    """Repo paths of every part of a split GGUF, given the first part
+    ("...-00001-of-00002.gguf"). A single-file GGUF gives [file]."""
+    if not shards or shards <= 1:
+        return [file]
+    m = re.search(r"-(\d+)-of-(\d+)\.gguf$", file, re.I)
+    if not m:
+        return [file]
+    width = len(m.group(1))
+    return [f"{file[:m.start()]}-{i:0{width}d}-of-{m.group(2)}.gguf" for i in range(1, shards + 1)]
+
+
 def ensure_model(model, quant, model_path, log, progress):
+    """Download the model (every part of a split GGUF). Returns the path of the
+    first part, which is what llama-server is given; it finds the others next to it."""
+    files = shard_files(quant["file"], quant.get("shards", 1))
+    if len(files) == 1:
+        return ensure_model_file(quant, model_path, log, progress)
+    if model_path and gguf_is_valid(model_path):
+        log(f"Using existing model file: {model_path}")
+        return model_path
+    first = None
+    for i, f in enumerate(files, 1):
+        part = dict(quant, file=f, size_gb=quant.get("shard_gb", [quant["size_gb"]] * len(files))[i - 1])
+        log(f"  part {i} of {len(files)}")
+        path = ensure_model_file(part, None, log, progress)
+        first = first or path
+    return first
+
+
+def ensure_model_file(quant, model_path, log, progress):
     if model_path and gguf_is_valid(model_path):
         log(f"Using existing model file: {model_path}")
         return model_path
@@ -434,6 +464,12 @@ def run_pipeline_llamacpp(model, quant, profile, hw, skip_tests=False, port=8080
 
     log("=== 1/6 llama.cpp ===")
     server.kill_existing_server(ROOT)
+    need = model.get("min_llamacpp_build")
+    have = installed_build(bin_dir) if need and not custom_bin else None
+    if have and have < need:
+        log(f"  {model['display_name']} needs llama.cpp build {need} or newer "
+            f"(installed: {have}); updating")
+        update_llamacpp = True
     resolved_bin_dir = ensure_llamacpp(bin_dir, backend, log, progress,
                                        cuda_driver=getattr(hw, "cuda_driver", None),
                                        update=update_llamacpp and not custom_bin,

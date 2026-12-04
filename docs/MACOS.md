@@ -82,7 +82,7 @@ far; `install.py` never does this for you), or pass a higher
 The memory a model needs is not flat across architectures, and the gap is
 large. `estimate_mlx_requirements()` returns
 `size x 1.05 + 1.0 GB + size x kv_factor`, where `kv_factor` is 1.07 for Gemma
-and 0.0 for Qwen. Two runs on the same 16 GB M4 fixed those numbers, both with
+and 0.0 for Qwen. Two runs on the same 16 GB Mac fixed those numbers, both with
 `--pflash off`:
 
 - `qwen3.5-9b-4bit` loads at 5.2 GB and served its full 262,144-token context
@@ -115,7 +115,7 @@ weights, and warns if there's room to load but not enough KV headroom. Free RAM
 on macOS is an approximation, so this catches obvious trouble early rather than
 guaranteeing a fit. Measure your own machine after install.
 
-### Measured performance (16 GB Apple Silicon M4, rapid-mlx 0.10.15)
+### Measured performance (16 GB Apple Silicon Mac, rapid-mlx 0.10.15)
 
 Both models at 4bit MLX, `--pflash off`. tok/s does not
 transfer between machines; re-measure your own.
@@ -165,11 +165,11 @@ catalogs together.
   rights. Python 3.15 is skipped: some of rapid-mlx's dependencies (tiktoken)
   have no build for it yet. `setup.sh` itself runs on the Python 3.9 macOS
   ships.
-- OpenCode 2.3.2 comes from its GitHub release (`opencode-darwin-arm64.zip`),
+- OpenCode 2.4.4 comes from its GitHub release (`opencode-darwin-arm64.zip`),
   so Node.js is only needed if that download fails and the installer falls
   back to npm.
 
-Tested on a 16 GB Apple M4 (macOS 27) with rapid-mlx 1.0.5 and
+Tested on a 16 GB Apple Silicon Mac (macOS 27) with rapid-mlx 1.0.5 and
 mlx-community/Qwen3.5-9B-4bit: the four validation tests and the OpenCode
 agentic test pass, and `opencode-local --think off` switches rapid-mlx to
 `--default-reasoning-effort none`. The measurements below were taken with

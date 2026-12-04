@@ -103,9 +103,18 @@ def is_mlx(s):
     return s.get("engine") == "rapidmlx"
 
 
+def is_remote(s):
+    """A model served elsewhere (engine "remote"): an OpenAI-compatible server at
+    s["base_url"], such as a GPU box or a gateway on the network. Nothing is
+    started on this machine."""
+    return s.get("engine") == "remote"
+
+
 def server_args(s, root):
     """Server arguments for settings dict s: llama-server, or rapid-mlx on a
     Mac (engine "rapidmlx")."""
+    if is_remote(s):
+        return []
     if is_mlx(s):
         from . import rapidmlx_setup
         return rapidmlx_setup.build_serve_args(
@@ -159,6 +168,8 @@ def binary_supports(server_bin, flag):
 
 
 def describe(s):
+    if is_remote(s):
+        return f"{s['display_name']} | context {s['ctx']:,} | remote server {s['base_url']}"
     think = {"off": "thinking off",
              "limited": f"thinking limited to {s['think_budget']} tokens",
              "on": "thinking unlimited"}[s["thinking"]]

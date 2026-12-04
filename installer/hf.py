@@ -88,13 +88,13 @@ def list_ggufs(repo):
 
 def quant_tag(path):
     """Short quant name from a file name, e.g. 'Q4_K_M', for display."""
-    name = path.rsplit("/", 1)[-1]
+    name = _SPLIT.sub(".gguf", path.rsplit("/", 1)[-1])
     m = re.search(r"[-_.]((?:UD-)?I?Q\d[A-Z0-9_]*|F16|BF16|F32|MXFP4[A-Z0-9_]*)\.gguf$", name, re.I)
     return m.group(1) if m else name
 
 
 def pick_default(ggufs):
-    usable = [q for q in ggufs if q["shards"] == 1 and not q["turboquant"]]
+    usable = [q for q in ggufs if not q["turboquant"]]
     for tag in _QUANT_PREF:
         for q in usable:
             if re.search(rf"[-_.]{re.escape(tag)}[-_.]", q["file"].rsplit("/", 1)[-1] + ".", re.I):
@@ -135,7 +135,7 @@ def build(repo, gguf):
         "mlx": [],
     }
     quant = {"label": quant_tag(gguf["file"]), "file": gguf["file"], "repo": repo,
-             "size_gb": gguf["size_gb"], "default": True}
+             "size_gb": gguf["size_gb"], "shards": gguf["shards"], "default": True}
     model["quants"] = [quant]
     return model, quant
 
@@ -143,7 +143,8 @@ def build(repo, gguf):
 def build_offline(model, gguf):
     """Same model, another file of its repo (no network call)."""
     quant = {"label": quant_tag(gguf["file"]), "file": gguf["file"],
-             "repo": model["quants"][0]["repo"], "size_gb": gguf["size_gb"], "default": True}
+             "repo": model["quants"][0]["repo"], "size_gb": gguf["size_gb"],
+             "shards": gguf["shards"], "default": True}
     return dict(model, quants=[quant]), quant
 
 
@@ -169,11 +170,8 @@ def resolve(link, hf_file=None):
     else:
         gguf = pick_default(ggufs)
         if gguf is None:
-            raise ValueError(f"{repo} only has split or TurboQuant-only GGUFs, which this "
+            raise ValueError(f"{repo} only has TurboQuant-only GGUFs, which this "
                              f"installer can't download. Pick another repo.")
-    if gguf["shards"] > 1:
-        raise ValueError(f"{gguf['file']} is split into {gguf['shards']} files; pick a "
-                         f"single-file quant.")
     if gguf["turboquant"]:
         raise ValueError(f"{gguf['file']} uses TurboQuant weights that official llama.cpp "
                          f"can't load; pick a normal quant (Q4_K_M etc.).")
