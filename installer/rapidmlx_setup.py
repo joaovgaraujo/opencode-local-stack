@@ -30,7 +30,7 @@ import sys
 import time
 
 
-RAPIDMLX_VERSION = "1.0.5"
+RAPIDMLX_VERSION = "1.1.4"
 PYTHON_VERSION = (3, 12)   # rapid-mlx 1.x requires Python >= 3.12
 # Newest Python known to have wheels for all of rapid-mlx's dependencies. On
 # Python 3.15 (Homebrew, 2026-11) tiktoken has no wheel and fails to build.

@@ -660,7 +660,7 @@ def _run_opencode(args, cwd, timeout_s):
 
 def warm_up(scratch_dir, model_alias, timeout_s=180):
     os.makedirs(scratch_dir, exist_ok=True)
-    return _run_opencode(["run", "--auto", "--dir", scratch_dir, "-m", model_alias,
+    return _run_opencode(["run", "--auto", "-m", model_alias,
                           "reply with: ready"], scratch_dir, timeout_s)
 
 
@@ -672,7 +672,7 @@ def agentic_smoke_test(scratch_dir, model_alias, timeout_s=360):
         if os.path.exists(p):
             os.remove(p)
     _run_opencode(
-        ["run", "--auto", "--dir", scratch_dir, "-m", model_alias,
+        ["run", "--auto", "-m", model_alias,
          "Create a Python file calc.py that prints the sum of 2 and 3, then run it "
          "with 'python calc.py' and report the exact stdout."],
         scratch_dir, timeout_s,

@@ -65,7 +65,9 @@ RAM_RESERVE_GB = 2.0                 # avoid paging model data under ordinary de
 MLX_METAL_CAP_FRACTION = 0.71   # 11.4 GB working set on a 16 GB Mac
 MLX_WEIGHT_FACTOR = 1.05        # resident weights run slightly above file size
 MLX_BASE_OVERHEAD_GB = 1.0      # activations + a minimum prefill buffer
-MLX_KV_FACTOR = {"gemma": 1.07, "qwen": 0.0}  # KV+prefill per GB of weights
+# inkling: measured 2026-12-04 on a 48 GB Mac, rapid-mlx 1.1.4, 64K context:
+# memory in use rose ~20 GB for 17.3 GB of weights after a 5.6K-token prompt.
+MLX_KV_FACTOR = {"gemma": 1.07, "qwen": 0.0, "inkling": 0.1}  # KV+prefill per GB of weights
 MLX_KV_FACTOR_DEFAULT = 0.4     # unknown family: assume moderate KV weight
 
 # Context sizes the wizard offers, per architecture.
@@ -83,6 +85,7 @@ MODELS = [
     {
         "id": "qwen4-35b-a3b",
         "display_name": "Qwen4-35B-A3B",
+        "priority": 2,
         "arch": "moe",
         "family": "qwen",
         "total_params_b": 35,
@@ -108,14 +111,21 @@ MODELS = [
              "repo": "unsloth/Qwen4-35B-A3B-GGUF", "size_gb": 59.99, "shards": 2,
              "shard_gb": [38.23, 21.76], "resident_gb": 38.23},
         ],
-        # mlx-community/Qwen4-35B-A3B-4bit exists (32.2 GB) but rapid-mlx 1.0.5 is
-        # not tested with it; Macs keep the older models for now.
-        "mlx": [],
+        # rapid-mlx 1.1.4's `qwen4-35b` alias: 4-bit text backbone plus the MTP
+        # head (multi-token prediction, on by default). rapid-mlx asks for 48 GB.
+        "mlx": [
+            # need_gb: measured 2026-12-04 on a 48 GB Mac (rapid-mlx 1.1.4, 64K
+            # context, 5.5K-token prompt): ~29 GB in use; 32 keeps a margin.
+            {"label": "4bit + MTP (recommended)", "repo": "rapid-mlx/Qwen4-35B-A3B-4bit-MTP",
+             "size_gb": 31.77, "need_gb": 32.0, "default": True},
+        ],
     },
     {
         "id": "inkling-2-mini",
         "display_name": "Inkling 2 Mini",
         "arch": "moe",
+        "family": "inkling",
+        "priority": 1,
         "total_params_b": 26,
         "active_params_b": 3,
         "reasoning": True,
@@ -133,9 +143,12 @@ MODELS = [
             {"label": "Q8_K_XL (max quality)", "file": "Inkling-2-Mini-UD-Q8_K_XL.gguf",
              "repo": "unsloth/Inkling-2-Mini-GGUF", "size_gb": 22.87},
         ],
-        # lmstudio-community MLX builds exist; rapid-mlx serves Inkling only from 1.1.0,
-        # which is not tested here yet.
-        "mlx": [],
+        # rapid-mlx 1.1.4's `inkling-2-mini-4bit` alias. Other MLX conversions
+        # (lmstudio-community, ...) use a weight layout rapid-mlx refuses.
+        "mlx": [
+            {"label": "4bit (recommended)", "repo": "mlx-community/Inkling-2-Mini-4bit",
+             "size_gb": 17.33, "default": True},
+        ],
     },
     {
         "id": "qwen3.6-35b-a3b",
@@ -614,9 +627,10 @@ def default_ctx(model, hw):
 
 
 def recommended_model(hw):
-    """(model, quant) the wizard lists first and --model auto installs: the
-    largest catalog model whose default quant fits TOTAL memory at its default
-    context; catalog order breaks ties."""
+    """(model, quant) the wizard lists first and --model auto installs: among
+    models whose default quant fits TOTAL memory at its default context, the
+    highest "priority" (newer, stronger models), then the largest; catalog
+    order breaks ties."""
     order = {"fits": 0, "tight": 1, "no": 2}
     rows = []
     for i, model in enumerate(MODELS):
@@ -625,9 +639,10 @@ def recommended_model(hw):
         quant = default_quant(model)
         ctx = default_ctx(model, hw)
         verdict = hw_fit_verdict(with_ctx(model, ctx), quant, "primary", hw)
-        rows.append((order[verdict], -model["total_params_b"], i, model, quant))
-    rows.sort(key=lambda r: r[:3])
-    return rows[0][3], rows[0][4]
+        rows.append((order[verdict], -model.get("priority", 0), -model["total_params_b"], i,
+                     model, quant))
+    rows.sort(key=lambda r: r[:4])
+    return rows[0][4], rows[0][5]
 
 
 def all_variants():
@@ -663,6 +678,8 @@ def estimate_mlx_requirements(model, quant):
     primary/conservative split the GGUF path uses. The KV term is what separates
     a model that holds real context on a given Mac from one that 503s on the
     first long prompt (see MLX_KV_FACTOR)."""
+    if quant.get("need_gb"):
+        return quant["need_gb"]  # measured
     size = quant["size_gb"]
     return round(size * MLX_WEIGHT_FACTOR + MLX_BASE_OVERHEAD_GB
                  + size * _mlx_kv_factor(model), 1)

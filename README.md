@@ -64,7 +64,9 @@ pick it in the wizard (`--build-llamacpp`), the installer compiles llama.cpp
 with CUDA from source instead: 5 to 20 minutes, and it needs git, cmake, a C++
 compiler and the CUDA toolkit (`nvcc`). AMD uses ROCm, other GPUs Vulkan.
 
-**macOS on Apple Silicon** runs MLX models with rapid-mlx 1.0.5. It needs
+**macOS on Apple Silicon** runs MLX models with rapid-mlx 1.1.4. Qwen4-35B-A3B
+is the default on Macs with 48 GB or more and Inkling 2 Mini on 32 GB Macs.
+Smaller Macs get the older models. It needs
 Python 3.12 or 3.13: the installer uses one if the Mac has it (Homebrew or
 python.org), and otherwise downloads `uv` into the install folder to get a
 private Python 3.12, with no Homebrew or admin rights needed. Thinking off/limited/on and

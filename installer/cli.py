@@ -173,7 +173,7 @@ def _scored_mlx_options(hw):
         options.append({"model": model, "quant": quant, "verdict": verdict, "need_ram": need_ram})
     order = {"fits": 0, "tight": 1, "no": 2}
     options.sort(key=lambda o: (order[o["verdict"]], not o["quant"].get("default"),
-                                -o["model"]["total_params_b"]))
+                                -o["model"].get("priority", 0), -o["model"]["total_params_b"]))
     return options
 
 
