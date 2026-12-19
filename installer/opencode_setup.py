@@ -166,7 +166,9 @@ def try_install_node(log):
 # and needs no Node.js for it. npm 1.19.6 remains the fallback. Tested with
 # 2.4.4 (2026-12-04, with Qwen4 on llama.cpp b12977): our provider config, the
 # kill-by-name deny rules, file edits and existing 1.19 sessions all work; sessions created by 2.x are not visible to 1.19.
-OPENCODE_VERSION = "2.4.4"
+# 2.6.5 (2026-12-19): run/--auto/-m unchanged; the no-internet settings and
+# the kill-by-name rules still apply, and no update check runs.
+OPENCODE_VERSION = "2.6.5"
 OPENCODE_REPO = "anomalyco/opencode"
 OPENCODE_NPM_VERSION = "1.19.6"
 OPENAI_COMPAT_VERSION = "3.0.100"
@@ -430,7 +432,7 @@ OLD_KILL_RULES = ("*taskkill*/IM*", "*Stop-Process*-Name*", "Stop-Process", "Sto
 
 
 # ---- No internet (the default; settings.json "allow_internet": true turns it off).
-# Checked 2026-12-19 with OpenCode 2.4.4: by default it reaches the internet by
+# Checked 2026-12-19 with OpenCode 2.4.4 (and again with 2.6.5): by default it reaches the internet by
 # itself. The agent's webfetch and websearch tools fetch any page (also through
 # Code Mode's fetch and through subagents), an update check runs every 10
 # minutes, the model list comes from models.dev, sessions can be shared, and

@@ -150,9 +150,12 @@ MODELS = [
              "size_gb": 17.33, "default": True},
         ],
     },
-    # ---- Added 2026-12-19, not yet measured on this stack. Sizes from the HF
-    # tree API. Offered as an option only (priority 0), so the wizard keeps
-    # recommending Qwen4 / Inkling until it has been measured.
+    # ---- Added 2026-12-19. Sizes from the HF tree API. Measured on this stack
+    # with llama.cpp b13525 at 64K context (a 24 GB GPU, 64 GB RAM, the
+    # installer's own server args): 29 tok/s decode, 335 tok/s prefill, tool
+    # calls and the OpenCode 2.6.5 test pass; 54.5 GB RAM in use, because
+    # --load-mode none reads the whole file into RAM. Offered as an option
+    # only (priority 0): it needs a 64 GB PC and is slower than Qwen4 there.
     {
         "id": "mistral-5-nano",
         "display_name": "Mistral 5 Nano (NemoChonk 95B)",
@@ -167,8 +170,8 @@ MODELS = [
         "min_llamacpp_build": 13518,
         "notes": "Mistral + NVIDIA MoE preview (2026-12-17), 95.2B total, 6.7B active, hybrid "
                  "linear attention, released in MXFP4. Mistral 5 Ecosystem Open-Weight License. "
-                 "Mistral's card: Terminal-Bench 4.1 32.8 (Qwen4-35B-A3B 21.2). Needs about 64 GB "
-                 "of RAM + VRAM at MXFP4. Not yet measured on this stack.",
+                 "Mistral's card: Terminal-Bench 4.1 32.8 (Qwen4-35B-A3B 21.2). Needs 64 GB of RAM "
+                 "at MXFP4 (54.5 GB in use). 24 GB GPU + 64 GB RAM: 29 tok/s.",
         "quants": [
             {"label": "IQ2_XXS (smallest)", "file": "NemoChonk-Nano-95B-A7B-Preview-UD-IQ2_XXS.gguf",
              "repo": "unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF", "size_gb": 26.76},

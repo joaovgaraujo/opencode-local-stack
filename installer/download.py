@@ -11,6 +11,7 @@ import zipfile
 
 LLAMACPP_LATEST_RELEASE_API = "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest"
 LLAMACPP_TAG_RELEASE_API = "https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/{tag}"
+LLAMACPP_RELEASES_API = "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=10"
 
 # (backend, os_name) -> list of regexes to try in order against release asset
 # names; the first asset matched wins. Verified against a real "latest"
@@ -98,6 +99,23 @@ def resolve_llamacpp_assets(backend, os_name, cuda_driver=None):
             if re.fullmatch(r"b\d+", tag):
                 release = _fetch_json(LLAMACPP_TAG_RELEASE_API.format(tag=tag))
                 assets = release.get("assets", [])
+        # 2026-12-19: the pointer named b13368 (from 2026-12-16) while builds
+        # ran to b13525, too old for models added since (NemoChonk needs
+        # b13518). Take the newest bNNNN build that has binaries when it is
+        # newer than the pointer.
+        try:
+            recent = _fetch_json(LLAMACPP_RELEASES_API)
+        except (OSError, ValueError):
+            recent = []
+        def _num(rel):
+            m = re.fullmatch(r"b(\d+)", (rel or {}).get("tag_name") or "")
+            return int(m.group(1)) if m else -1
+        builds = [r for r in recent if _num(r) >= 0 and not r.get("draft")
+                  and any(a["name"].startswith("llama-") for a in r.get("assets", []))]
+        if builds:
+            newest = max(builds, key=_num)
+            if _num(newest) > _num(release):
+                release, assets = newest, newest.get("assets", [])
 
     def match_first(pats):
         for pat in pats:

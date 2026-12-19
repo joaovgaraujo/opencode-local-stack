@@ -165,7 +165,7 @@ catalogs together.
   rights. Python 3.15 is skipped: some of rapid-mlx's dependencies (tiktoken)
   have no build for it yet. `setup.sh` itself runs on the Python 3.9 macOS
   ships.
-- OpenCode 2.4.4 comes from its GitHub release (`opencode-darwin-arm64.zip`),
+- OpenCode 2.6.5 comes from its GitHub release (`opencode-darwin-arm64.zip`),
   so Node.js is only needed if that download fails and the installer falls
   back to npm.
 
