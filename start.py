@@ -46,6 +46,11 @@ def parse_args():
     p.add_argument("--idle-minutes", type=int, metavar="MIN",
                    help="unload the model after MIN idle minutes; the next request loads it "
                         "again (default 10; 0 = keep it loaded)")
+    net = p.add_mutually_exclusive_group()
+    net.add_argument("--allow-internet", dest="internet", action="store_const", const=True,
+                     help="let OpenCode and the agent reach the internet (off by default)")
+    net.add_argument("--no-internet", dest="internet", action="store_const", const=False,
+                     help="block it again (the default)")
     p.add_argument("--save", action="store_true", help="keep these options as the default")
     p.add_argument("--server-only", action="store_true", help="start the server, not OpenCode")
     p.add_argument("--restart", action="store_true", help="restart the server even if running")
@@ -63,14 +68,19 @@ def parse_args():
 DONE = 3  # --prepare exit code: handled, nothing for the launcher to run
 
 
-def write_handoff(path, exe, passthrough):
-    """Command file the launcher runs: OpenCode with the user's arguments."""
+def write_handoff(path, exe, passthrough, env=None):
+    """Command file the launcher runs: OpenCode with the user's arguments and
+    env (the no-internet variables). On Windows, setlocal keeps them out of
+    the user's cmd window after OpenCode exits."""
+    env = env or {}
     if os.name == "nt":
         line = subprocess.list2cmdline([exe] + passthrough).replace("%", "%%")
-        body = "@echo off\r\ncall " + line + "\r\n"
+        sets = "".join(f'set "{k}={v}"\r\n' for k, v in env.items())
+        body = "@echo off\r\nsetlocal\r\n" + sets + "call " + line + "\r\n"
     else:
         import shlex
-        body = "exec " + " ".join(shlex.quote(a) for a in [exe] + passthrough) + "\n"
+        exports = "".join(f"export {k}={shlex.quote(v)}\n" for k, v in env.items())
+        body = exports + "exec " + " ".join(shlex.quote(a) for a in [exe] + passthrough) + "\n"
     with open(path, "w", encoding="utf-8", newline="") as f:
         f.write(body)
     with open(path + ".json", "w", encoding="utf-8") as f:
@@ -355,7 +365,7 @@ def write_opencode_config(s):
                                    provider_label="rapid-mlx (local)")
     else:
         server.write_opencode_json(path, model, s["port"], s["ctx"])
-    opencode_setup.install_config(path)
+    opencode_setup.install_config(path, offline=not s.get("allow_internet"))
 
 
 def main():
@@ -383,6 +393,8 @@ def main():
         s["ctx_explicit"] = opts.ctx
     if opts.idle_minutes is not None:
         s["idle_minutes"] = max(0, opts.idle_minutes)
+    if opts.internet is not None:
+        s["allow_internet"] = opts.internet
     if opts.save:
         settings.save(ROOT, s)
         print("Saved as default.")
@@ -428,7 +440,7 @@ def main():
         # The launcher (our parent) runs OpenCode and stays alive while it
         # works, so its process id marks the folder as open.
         write_lock(lock, os.getppid())
-        write_handoff(opts.prepare, exe, passthrough)
+        write_handoff(opts.prepare, exe, passthrough, settings.opencode_env(s))
         return 0
     sys.stdout.flush()
     saved = save_console_modes()
@@ -441,7 +453,8 @@ def main():
     proc = None
     rc = 1
     try:
-        proc = subprocess.Popen([exe] + passthrough)
+        proc = subprocess.Popen([exe] + passthrough,
+                                env=dict(os.environ, **settings.opencode_env(s)))
         write_lock(lock, proc.pid)
         rc = proc.wait()
     finally:

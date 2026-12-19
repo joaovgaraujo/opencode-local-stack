@@ -506,6 +506,7 @@ def run_pipeline_llamacpp(model, quant, profile, hw, skip_tests=False, port=8080
         settings.DEFAULTS["think_budget"],
         "extra_args": extra_server_args,
         "idle_minutes": old.get("idle_minutes", settings.DEFAULTS["idle_minutes"]),
+        "allow_internet": _allow_internet(old),
     })
     s["sleep_supported"] = settings.binary_supports(
         os.path.join(resolved_bin_dir, server.server_exe_name()), "--sleep-idle-seconds")
@@ -635,6 +636,7 @@ def run_pipeline_mlx(model, quant, hw, skip_tests=False, port=8000, install_node
         "think_budget": think_budget or old.get("think_budget") or
         settings.DEFAULTS["think_budget"],
         "idle_minutes": old.get("idle_minutes", settings.DEFAULTS["idle_minutes"]),
+        "allow_internet": _allow_internet(old),
     })
     args = settings.server_args(s, ROOT)
     log(f"  rapid-mlx {' '.join(args)}  (first run downloads the model from Hugging Face)")
@@ -716,9 +718,20 @@ def _run_validate(port, model_id, log, ctx=None):
     return results
 
 
+# --allow-internet / --no-internet; None keeps what settings.json had (default: no internet).
+ALLOW_INTERNET = None
+
+
+def _allow_internet(old):
+    if ALLOW_INTERNET is not None:
+        return ALLOW_INTERNET
+    return bool(old.get("allow_internet", settings.DEFAULTS["allow_internet"]))
+
+
 def _setup_opencode(model_id, port, install_node, log, provider_key="llamacpp",
                     allow_ps_scripts=None, skip_smoke=False):
     results = {}
+    offline = not _allow_internet(settings.load(ROOT) or {})
     exe = opencode_setup.install_opencode_binary(log)
     if exe:
         opencode_setup.install_opencode_command(exe, log)
@@ -741,8 +754,8 @@ def _setup_opencode(model_id, port, install_node, log, provider_key="llamacpp",
         if not opencode_setup.ensure_opencode_on_path(log):
             results["opencode-agentic"] = "FAIL"
             return results
-    dest = opencode_setup.install_config(os.path.join(ROOT, "opencode.json"))
-    log(f"  OpenCode config -> {dest}")
+    dest = opencode_setup.install_config(os.path.join(ROOT, "opencode.json"), offline=offline)
+    log(f"  OpenCode config -> {dest}" + ("  (no internet for OpenCode; opencode-local --allow-internet --save turns it on)" if offline else ""))
     opencode_setup.install_launcher(ROOT, sys.executable, log)
     if opencode_setup.powershell_scripts_blocked():
         if allow_ps_scripts:
@@ -758,7 +771,8 @@ def _setup_opencode(model_id, port, install_node, log, provider_key="llamacpp",
     log("  warm-up run (first run downloads ripgrep once - needs internet)")
     opencode_setup.warm_up(scratch, alias)
     log("  agentic smoke test (write + run a python file)")
-    ok = opencode_setup.agentic_smoke_test(scratch, alias)
+    ok = opencode_setup.agentic_smoke_test(
+        scratch, alias, env=settings.opencode_env(settings.load(ROOT) or {"allow_internet": not offline}))
     results["opencode-agentic"] = "PASS" if ok else "FAIL"
     log(f"  opencode-agentic: {'PASS' if ok else 'FAIL (see opencode-scratch/)'}")
     return results
@@ -807,6 +821,10 @@ def parse_args():
     p.add_argument("--allow-ps-scripts", action="store_true",
                    help="Windows: let PowerShell run local scripts for this user "
                         "(RemoteSigned) so a plain `opencode` works")
+    p.add_argument("--allow-internet", dest="allow_internet", action="store_const", const=True,
+                   default=None, help="let OpenCode and the agent reach the internet (blocked by default)")
+    p.add_argument("--no-internet", dest="allow_internet", action="store_const", const=False,
+                   help="block it (the default)")
     p.add_argument("--log", metavar="FILE", help="also write the output to FILE")
     p.add_argument("--list-models", action="store_true", help="print the catalog and exit")
     p.add_argument("--model", help="catalog model id, e.g. qwen3.6-35b-a3b (see --list-models), "
@@ -855,6 +873,8 @@ def print_catalog():
 
 def main():
     args = parse_args()
+    global ALLOW_INTERNET
+    ALLOW_INTERNET = args.allow_internet
     if args.log:
         _tee_output(args.log)
     if args.list_models:

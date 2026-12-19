@@ -98,11 +98,43 @@ opencode-local --think off --save           make it the default
 opencode-local --status                     what is running
 opencode-local -c                           continue the last OpenCode session
 opencode-local --stop                       stop the model server
+opencode-local --allow-internet --save      let OpenCode reach the internet (off by default)
 opencode-local run "fix the failing test"   arguments after the options go to OpenCode
 ```
 
 `opencode-local` is a `.cmd` file, so PowerShell's script policy never blocks
 it. Settings live in `settings.json` in this folder.
+
+## No internet
+
+From 1.5.0, OpenCode started by `opencode-local` does not go online. By
+default OpenCode 2.4 does: its webfetch and websearch tools fetch any page,
+it checks for updates every 10 minutes, and it downloads its model list from
+models.dev. The installer now:
+
+- denies the webfetch and websearch tools, and turns off web search, the
+  update check, session sharing, language-server downloads and the models.dev
+  download;
+- starts OpenCode with `HTTP_PROXY`/`HTTPS_PROXY` pointing at a port where
+  nothing listens, so curl, Python, pip, npm, git and Node fail when the agent
+  runs them. `NO_PROXY` keeps this PC and a remote model server reachable;
+- refuses shell commands that change the proxy, or that ignore it: Windows
+  PowerShell's web cmdlets, .NET web and socket classes, BITS, certutil, raw
+  sockets, ssh, scp and ftp.
+
+This stops OpenCode itself and the usual ways an agent fetches something.
+It is not a firewall. In a test where the model was told to reach a page by
+any means, it cleared the proxy with a PowerShell variable assignment
+(OpenCode does not check assignments against its rules) and fetched the page
+with curl. A program the agent writes to a file and runs can also connect.
+For a hard guarantee, block the network for the account or machine.
+
+The web-tool settings go in the global OpenCode config, so a plain
+`opencode` follows them too; the proxy only applies under `opencode-local`.
+`opencode-local --allow-internet --save` (or `"allow_internet": true` in
+`settings.json`, or `--allow-internet` for the installer) turns all of it off
+again. The installer itself still downloads llama.cpp, OpenCode and the model,
+and the first OpenCode run still downloads ripgrep.
 
 ## Thinking
 
@@ -190,6 +222,7 @@ for how the estimate is computed. Re-measure on your own machine with
 |---|---|---:|---:|---:|---|
 | **Qwen4-35B-A3B** | MoE 35B/3B active | 35.2 GB (23.7 GB in RAM, 11.5 GB n-gram table read from disk) | 3.3–6.3 GB minimum; spare VRAM speeds it up | 27.7 GB (est.) | Measured 2026-12-04, llama.cpp b12977, 64K ctx: 100 tok/s on a 24 GB GPU, 70 tok/s on a simulated 12 GB card. Needs llama.cpp b12969+ (the installer updates it) |
 | **Inkling 2 Mini** | MoE 26B/3.4B active | 16.6 GB | 3.3–6.3 GB minimum; spare VRAM speeds it up | 20.6 GB (est.) | Measured the same way: 90 / 65 tok/s. Qwen's card scores it below Qwen4 on coding (DeepSWE 48.2 vs 61.8). Needs b12600+ |
+| **Mistral 5 Nano (NemoChonk 95B)** | MoE 95B/6.7B active, hybrid linear attention | 53.4 GB MXFP4 (the precision it was released in) | 3.3–6.3 GB minimum; spare VRAM speeds it up | 57.4 GB (est.) | Added 2026-12-19, not measured on this stack yet. Mistral's card: Terminal-Bench 4.1 32.8 (Qwen4: 21.2). Needs 64 GB of RAM + VRAM at MXFP4; 26.8–49.9 GB quants for less. Needs llama.cpp b13518+. Windows and Linux only for now |
 | **Qwen3.6-35B-A3B** | MoE 35B/3B active | 20.6 GB | 3.3–6.3 GB minimum (measured, 64K–256K ctx); spare VRAM speeds it up | 21–22 GB (measured RSS) | See [`docs/RESULTS.md`](docs/RESULTS.md) for measured tok/s |
 | **Gemma 4 26B-A4B** | MoE 26B/4B active | 15.8 GB | 3.8–4.5 GB (est.) | 19.8 GB (est.) | Experts in RAM like Qwen3.6, lighter RAM footprint |
 | **Gemma 4 12B (Unified)** | Dense | 6.6 GB | 8.1–9.1 GB (est.) | ~3 GB (est.) | Needs a 12 GB-class GPU; measured not to fit 8 GB even at 8k ctx (see [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md)) |

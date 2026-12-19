@@ -150,6 +150,42 @@ MODELS = [
              "size_gb": 17.33, "default": True},
         ],
     },
+    # ---- Added 2026-12-19, not yet measured on this stack. Sizes from the HF
+    # tree API. Offered as an option only (priority 0), so the wizard keeps
+    # recommending Qwen4 / Inkling until it has been measured.
+    {
+        "id": "mistral-5-nano",
+        "display_name": "Mistral 5 Nano (NemoChonk 95B)",
+        "priority": 0,
+        "arch": "moe",
+        "family": "mistral",
+        "total_params_b": 95,
+        "active_params_b": 7,
+        "reasoning": True,
+        # NemoChonk support: llama.cpp PR #35028, first in b13445; b13518 adds
+        # recurrent rollback (#35206) for its linear-attention layers.
+        "min_llamacpp_build": 13518,
+        "notes": "Mistral + NVIDIA MoE preview (2026-12-17), 95.2B total, 6.7B active, hybrid "
+                 "linear attention, released in MXFP4. Mistral 5 Ecosystem Open-Weight License. "
+                 "Mistral's card: Terminal-Bench 4.1 32.8 (Qwen4-35B-A3B 21.2). Needs about 64 GB "
+                 "of RAM + VRAM at MXFP4. Not yet measured on this stack.",
+        "quants": [
+            {"label": "IQ2_XXS (smallest)", "file": "NemoChonk-Nano-95B-A7B-Preview-UD-IQ2_XXS.gguf",
+             "repo": "unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF", "size_gb": 26.76},
+            {"label": "Q2_K_XL (compact)", "file": "NemoChonk-Nano-95B-A7B-Preview-UD-Q2_K_XL.gguf",
+             "repo": "unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF", "size_gb": 38.33},
+            {"label": "Q3_K_XL", "file": "NemoChonk-Nano-95B-A7B-Preview-UD-Q3_K_XL.gguf",
+             "repo": "unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF", "size_gb": 49.91},
+            # The weights were released in MXFP4, so this file is the original precision.
+            {"label": "MXFP4 (recommended, original precision)",
+             "file": "NemoChonk-Nano-95B-A7B-Preview-MXFP4.gguf",
+             "repo": "ggml-org/NemoChonk-Nano-95B-A7B-Preview-GGUF", "size_gb": 53.38,
+             "default": True},
+        ],
+        # The MLX conversions (mlx-community ...-oQ4e-mtp, 58.5 GB) need oMLX
+        # 0.8.6+; rapid-mlx 1.2.1 cannot load this architecture yet.
+        "mlx": [],
+    },
     {
         "id": "qwen3.6-35b-a3b",
         "display_name": "Qwen3.6-35B-A3B",

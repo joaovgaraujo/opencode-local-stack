@@ -429,9 +429,47 @@ OLD_KILL_RULES = ("*taskkill*/IM*", "*Stop-Process*-Name*", "Stop-Process", "Sto
                   "Stop-Process -Force *", "*| Stop-Process*", "*|Stop-Process*", "*pkill *", "*killall *")
 
 
-def with_kill_rules(permission):
-    """permission block with KILL_RULES added; rules the user already set for
-    the same patterns are kept."""
+# ---- No internet (the default; settings.json "allow_internet": true turns it off).
+# Checked 2026-12-19 with OpenCode 2.4.4: by default it reaches the internet by
+# itself. The agent's webfetch and websearch tools fetch any page (also through
+# Code Mode's fetch and through subagents), an update check runs every 10
+# minutes, the model list comes from models.dev, sessions can be shared, and
+# language servers are downloaded on demand. Rules passed in OPENCODE_CONFIG,
+# OPENCODE_CONFIG_CONTENT or OPENCODE_CONFIG_DIR were ignored by `opencode run`,
+# so these settings go in the global config file, where they were obeyed.
+OFFLINE_CONFIG = {"update": "disable", "share": "disabled", "websearch": False, "lsp": False}
+OFFLINE_TOOLS = {"webfetch": "deny", "websearch": "deny"}
+# Programs the agent starts in its shell get a proxy that does not exist
+# (nothing listens on port 9), so curl, Python, pip, npm, git, Go and Node
+# (NODE_USE_ENV_PROXY) fail to reach the internet; NO_PROXY keeps this PC and
+# the model server reachable. The shell rules below refuse changing that
+# proxy and the network commands that ignore it (Windows PowerShell 5.1's web
+# cmdlets, .NET web and socket classes, BITS, certutil, raw sockets, ssh).
+DEAD_PROXY = "http://127.0.0.1:9"
+NET_RULES = {p: "deny" for p in (
+    "*proxy*", "*Invoke-WebRequest*", "iwr *", "*Invoke-RestMethod*", "irm *", "*WebClient*",
+    "*HttpClient*", "*WebRequest*", "*Net.Sockets*", "*TcpClient*", "*Start-BitsTransfer*",
+    "*bitsadmin*", "*certutil*", "*Test-NetConnection*", "*socket*", "*create_connection*",
+    "*net.connect*", "ssh *", "scp *", "sftp *", "ftp *", "telnet *", "nc *", "ncat *",
+    "socat *")}
+
+
+def offline_env(extra_hosts=()):
+    """Environment for an OpenCode run without internet. extra_hosts: the
+    remote model server, so it stays reachable through NO_PROXY."""
+    hosts = ["localhost", "127.0.0.1", "::1"] + [h for h in extra_hosts if h]
+    env = {"OPENCODE_DISABLE_MODELS_FETCH": "1", "OPENCODE_DISABLE_AUTOUPDATE": "1",
+           "OPENCODE_DISABLE_FREE_MODELS": "1", "NODE_USE_ENV_PROXY": "1"}
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+        env[name] = env[name.lower()] = DEAD_PROXY
+    env["NO_PROXY"] = env["no_proxy"] = ",".join(hosts)
+    return env
+
+
+def with_kill_rules(permission, offline=True):
+    """permission block with KILL_RULES (and NET_RULES when offline) added;
+    rules the user already set for the same patterns are kept. With offline
+    False, the NET_RULES and tool denials this installer added are removed."""
     permission = dict(permission) if isinstance(permission, dict) else {}
     bash = permission.get("bash")
     if isinstance(bash, str):
@@ -442,14 +480,25 @@ def with_kill_rules(permission):
     out.update({k: v for k, v in bash.items() if k != "*" and k not in OLD_KILL_RULES})
     for pattern, effect in KILL_RULES.items():
         out.setdefault(pattern, effect)
+    for pattern, effect in NET_RULES.items():
+        if offline:
+            out.setdefault(pattern, effect)
+        elif out.get(pattern) == effect:
+            del out[pattern]
     permission["bash"] = out
+    for tool, effect in OFFLINE_TOOLS.items():
+        if offline:
+            permission[tool] = effect
+        elif permission.get(tool) == effect:
+            del permission[tool]
     return permission
 
 
-def install_config(opencode_json_path):
+def install_config(opencode_json_path, offline=True):
     """Merge this stack's provider + default model into the user's global
     OpenCode config, keeping anything else they configured (other providers,
-    agents, MCP servers...). An unreadable existing file is kept as .bak."""
+    agents, MCP servers...). An unreadable existing file is kept as .bak.
+    offline: add (or, when False, remove) the no-internet settings above."""
     import json
     cfg_dir = opencode_config_dir()
     os.makedirs(cfg_dir, exist_ok=True)
@@ -471,7 +520,12 @@ def install_config(opencode_json_path):
     providers = merged.get("provider") if isinstance(merged.get("provider"), dict) else {}
     providers.update(ours["provider"])
     merged["provider"] = providers
-    merged["permission"] = with_kill_rules(merged.get("permission"))
+    merged["permission"] = with_kill_rules(merged.get("permission"), offline)
+    for key, value in OFFLINE_CONFIG.items():
+        if offline:
+            merged[key] = value
+        elif merged.get(key) == value:
+            del merged[key]
     with open(dest, "w", encoding="utf-8") as f:
         json.dump(merged, f, indent=2)
         f.write("\n")
@@ -626,12 +680,13 @@ def install_launcher(root, python_exe, log):
     return installed[0]
 
 
-def _run_opencode(args, cwd, timeout_s):
+def _run_opencode(args, cwd, timeout_s, env=None):
     exe = find_opencode()
     if not exe:
         return None
     windows = platform.system() == "Windows"
     p = subprocess.Popen([exe] + args, cwd=cwd, stdin=subprocess.DEVNULL,
+                         env=dict(os.environ, **env) if env else None,
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                          encoding="utf-8", errors="replace", shell=windows,
                          **({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if windows
@@ -664,8 +719,9 @@ def warm_up(scratch_dir, model_alias, timeout_s=180):
                           "reply with: ready"], scratch_dir, timeout_s)
 
 
-def agentic_smoke_test(scratch_dir, model_alias, timeout_s=360):
-    """Ask OpenCode to write + run calc.py, then verify it actually printed 5."""
+def agentic_smoke_test(scratch_dir, model_alias, timeout_s=360, env=None):
+    """Ask OpenCode to write + run calc.py, then verify it actually printed 5.
+    env: offline_env() to run it the way opencode-local does."""
     os.makedirs(scratch_dir, exist_ok=True)
     for f in ("calc.py",):
         p = os.path.join(scratch_dir, f)
@@ -675,7 +731,7 @@ def agentic_smoke_test(scratch_dir, model_alias, timeout_s=360):
         ["run", "--auto", "-m", model_alias,
          "Create a Python file calc.py that prints the sum of 2 and 3, then run it "
          "with 'python calc.py' and report the exact stdout."],
-        scratch_dir, timeout_s,
+        scratch_dir, timeout_s, env,
     )
     calc_path = os.path.join(scratch_dir, "calc.py")
     if not os.path.exists(calc_path):

@@ -37,7 +37,22 @@ DEFAULTS = {
     # --sleep-idle-seconds); the next request loads it again. 0 = stay loaded.
     "idle_minutes": 10,
     "extra_args": [],
+    # OpenCode started by opencode-local cannot reach the internet: its web
+    # tools, update check and model-list download are off, and programs the
+    # agent runs get a proxy that does not exist (see opencode_setup).
+    "allow_internet": False,
 }
+
+
+def opencode_env(s):
+    """Environment variables opencode-local starts OpenCode with ({} when the
+    internet is allowed)."""
+    if s.get("allow_internet"):
+        return {}
+    from . import opencode_setup
+    from urllib.parse import urlparse
+    host = urlparse(s["base_url"]).hostname if is_remote(s) else None
+    return opencode_setup.offline_env([host])
 
 KV_K_FLAGS = ("-ctk", "--cache-type-k")
 KV_V_FLAGS = ("-ctv", "--cache-type-v")
