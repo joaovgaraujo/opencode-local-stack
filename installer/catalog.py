@@ -189,6 +189,51 @@ MODELS = [
         # 0.8.6+; rapid-mlx 1.2.1 cannot load this architecture yet.
         "mlx": [],
     },
+    # ---- Added 2026-12-19. Sizes from the HF tree API. Measured on this stack
+    # with llama.cpp b13525 at 64K context (a 24 GB GPU, the installer's own
+    # server args, INT4 Q4_K): 52 tok/s decode, 3,380 tok/s prefill on a 6K-token
+    # prompt (correct answer), tool calls and the OpenCode 2.6.5 test pass, all
+    # 53 layers on the GPU. Offered as an option only (priority 0): it is dense,
+    # so it needs a 24 GB GPU at Q4; on smaller cards it spills to the CPU.
+    {
+        "id": "muse-glimmer-1.5",
+        "display_name": "Muse Glimmer 1.5 (30B)",
+        "priority": 0,
+        "arch": "dense",
+        "family": "muse",
+        "total_params_b": 30,
+        "active_params_b": None,
+        "reasoning": True,
+        # Glimmer 1.5 converter and vision support: llama.cpp PR #35153, first
+        # in b13489. The text path only is used here (no mmproj, no drafter).
+        "min_llamacpp_build": 13489,
+        # Measured at 64K: 15.7 GB of VRAM for the 15.7 GB INT4 file (0.44 GB of
+        # KV cache; 0.7 GB of embeddings stay in RAM), so 64K is the default and
+        # 1 GB of overhead covers it with margin.
+        "ctx_profiles": {"primary": 65536, "conservative": 32768},
+        "dense_vram_overhead_gb": {65536: 1.0, 32768: 0.7},
+        "notes": "Meta dense model (2026-12), Apache-2.0, 52 layers, 3 of 4 of them sliding-window "
+                 "(2048), so the KV cache stays small at long context. Trained in INT4 (QAD): the "
+                 "INT4 Q4_K file is Meta's own weights, not a re-quantization. Meta's card: "
+                 "DeepSWE 74.1, Terminal-Bench 4.1 34.9 (Qwen4-35B-A3B 63.0 / 21.2). "
+                 "Text + tool-calling path only (vision encoder and DFlash drafter unused). "
+                 "24 GB GPU: 52 tok/s.",
+        "quants": [
+            {"label": "IQ2_M (smallest)", "file": "Muse-Glimmer-1.5-30B-UD-IQ2_M.gguf",
+             "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF", "size_gb": 12.25},
+            {"label": "Q3_K_XL (compact)", "file": "Muse-Glimmer-1.5-30B-UD-Q3_K_XL.gguf",
+             "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF", "size_gb": 14.12},
+            # Meta packs its trained INT4 codes into Q4_K without re-rounding.
+            {"label": "INT4 Q4_K (recommended, Meta's trained weights)",
+             "file": "Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf",
+             "repo": "meta-models/Muse-Glimmer-1.5-30B-GGUF", "size_gb": 15.69, "default": True},
+            {"label": "Q8_0 (max quality)", "file": "Muse-Glimmer-1.5-30B-Q8_0.gguf",
+             "repo": "ggml-org/Muse-Glimmer-1.5-30B-GGUF", "size_gb": 29.61},
+        ],
+        # MLX conversions exist (mlx-community/Muse-Glimmer-1.5-30B-MLX-4bit and
+        # others) but have not been tried with rapid-mlx.
+        "mlx": [],
+    },
     {
         "id": "qwen3.6-35b-a3b",
         "display_name": "Qwen3.6-35B-A3B",
@@ -573,7 +618,9 @@ def ctx_sizes(model):
     override = model.get("ctx_override")
     if override:
         return {"primary": override, "conservative": override}
-    return CTX_PROFILES[model["arch"]]
+    # ctx_profiles: a model whose KV cache is measured small can default to more
+    # context than its architecture's profile.
+    return model.get("ctx_profiles") or CTX_PROFILES[model["arch"]]
 
 
 def _nearest_up(table, ctx):
@@ -592,7 +639,10 @@ def estimate_requirements(model, quant, profile="primary"):
         # n-gram table is read from disk on demand).
         ram = quant.get("resident_gb", quant["size_gb"]) + MOE_RAM_OVERHEAD_GB
     else:
-        vram = quant["size_gb"] + _nearest_up(DENSE_VRAM_OVERHEAD_GB, ctx)
+        # dense_vram_overhead_gb: measured per-context overhead for one model,
+        # in place of the generic table.
+        table = model.get("dense_vram_overhead_gb") or DENSE_VRAM_OVERHEAD_GB
+        vram = quant["size_gb"] + _nearest_up(table, ctx)
         ram = DENSE_RAM_OVERHEAD_GB
     return round(vram, 1), round(ram, 1)
 
